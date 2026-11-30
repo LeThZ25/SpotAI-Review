@@ -26,6 +26,7 @@ class CodeIssue:
     ai_confidence: Optional[float] = None
     verified_cc_after: Optional[int] = None
     ai_provider: Optional[str] = None
+    refactored_file: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

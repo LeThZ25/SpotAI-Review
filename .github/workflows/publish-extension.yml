@@ -1,0 +1,103 @@
+name: Publish SpotAI Extension
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'vscode-extension/**'
+      - 'src/**'
+      - 'scripts/build_backend.py'
+      - 'requirements.txt'
+      - '.github/workflows/publish-extension.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the version in package.json to Marketplace'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      MAX_AI_CALLS: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vscode-extension/package-lock.json
+      - name: Validate release version and source
+        shell: pwsh
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+        run: |
+          $metadata = Get-Content vscode-extension/package.json -Raw | ConvertFrom-Json
+          if ($metadata.publisher -ne 'spotai') { throw 'Publisher must be spotai.' }
+          $isTag = $env:GITHUB_REF.StartsWith('refs/tags/')
+          if ($isTag -and $env:GITHUB_REF_NAME -ne "v$($metadata.version)") {
+            throw 'Release tag must match package.json version.'
+          }
+          if ($isTag -or $env:PUBLISH_REQUESTED -eq 'true') {
+            if (-not $isTag -and $env:GITHUB_REF -ne 'refs/heads/main') {
+              throw 'Manual publishing requires the main branch.'
+            }
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Release commit must be on main.' }
+          }
+      - name: Install build dependencies
+        run: |
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix vscode-extension
+      - name: Run Python tests
+        run: python -m unittest discover -s tests -q
+      - name: Run extension tests
+        run: npm test --prefix vscode-extension
+      - name: Build bundled backend
+        run: python scripts/build_backend.py
+      - name: Package Windows x64 extension
+        working-directory: vscode-extension
+        run: npx --no-install vsce package --target win32-x64 --no-dependencies --skip-license --out spotai-review-win32-x64.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spotai-extension-win32-x64
+          path: vscode-extension/spotai-review-win32-x64.vsix
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vscode-extension/package-lock.json
+      - run: npm ci --prefix vscode-extension
+      - uses: actions/download-artifact@v4
+        with:
+          name: spotai-extension-win32-x64
+          path: vscode-extension/release
+      - name: Publish through Marketplace Trusted Publishing
+        working-directory: vscode-extension
+        run: npx --no-install vsce publish --oidc --packagePath release/spotai-review-win32-x64.vsix

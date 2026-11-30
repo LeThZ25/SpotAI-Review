@@ -1,13 +1,17 @@
 # SpotAI-Review — VS Code Extension (Windows x64)
 
+Publisher Marketplace dự kiến là **SpotAI**, ID `spotai`. Định danh mới là
+`spotai.spotai-review`. Người dùng bản `group4-ictu.spotai-review` cần chuyển
+sang bản Marketplace một lần và bật Auto Update cho extension mới.
+
 Phân tích mã nguồn Python và Java trong VS Code với backend tích hợp sẵn. Bản
-`1.1.2` chạy sau khi cài `.vsix`, không yêu cầu cài Python, chạy server hay
+`1.2.0` chạy sau khi cài `.vsix`, không yêu cầu cài Python, chạy server hay
 khai báo đường dẫn backend.
 
 ## Cài đặt và sử dụng
 
 1. Trong VS Code mở **Extensions → … → Install from VSIX…** và chọn
-   `spotai-review-1.1.2.vsix`.
+   `spotai-review-1.2.0.vsix`.
 2. Mở thư mục dự án Python/Java bất kỳ.
 3. Dùng Command Palette (`Ctrl+Shift+P`) để chạy **SpotAI: Open Review Dashboard**.
    Backend tự khởi động và dashboard mở ở panel bên cạnh.
@@ -18,11 +22,34 @@ khai báo đường dẫn backend.
    Nhấn **Go to line** ở mỗi issue để quay tới dòng mã liên quan. Lệnh **Open
    Review Dashboard** mở giao diện Web dành cho repository và Playground.
 
-Nếu đã cài phiên bản cũ, cài `spotai-review-1.1.2.vsix` và chạy **Developer:
+Trong kết quả phân tích, **Copy code** sao chép đề xuất. **Apply refactoring**
+áp dụng bản thay thế vào đoạn đã chọn hoặc tệp đang phân tích khi xác định được
+vùng mã gốc. Sau khi áp dụng có thể dùng **Undo**. Nếu tài liệu đã thay đổi,
+hãy phân tích lại trước khi áp dụng. Các gợi ý offline mang tính minh họa có
+thể copy để tham khảo. Nút **Light / Dark** đổi giao diện panel và dashboard.
+
+Nếu đã cài phiên bản cũ, cài `spotai-review-1.2.0.vsix` và chạy **Developer:
 Reload Window** trong VS Code để kích hoạt bản cập nhật.
 
 **SpotAI: Start Local Web Server** là lệnh bổ sung để chủ động khởi động backend.
 Các lệnh phân tích và dashboard tự thực hiện thao tác này khi cần.
+
+## Phát hành tự động lên Marketplace
+
+Workflow `.github/workflows/publish-extension.yml` chạy kiểm thử, build backend
+Windows x64 và đóng gói bằng công cụ chính thức `@vscode/vsce`. Pull request và
+lần chạy thủ công mặc định tạo bản build để kiểm tra. Tag `v<version>` trùng với
+version trong `package.json` phát hành phiên bản từ commit thuộc `main`.
+
+Thiết lập một lần trong Marketplace với publisher sở hữu ID `spotai`, tên
+hiển thị `SpotAI`. Trong **Trusted Publishing**, tạo policy cho repository owner
+`LeThZ25`, repository `SpotAI-Review`, workflow `publish-extension.yml`, để trống
+Environment. Workflow dùng OIDC để xác thực mỗi lần phát hành.
+
+Sau khi cấu hình publisher và đưa workflow vào `main`, có thể chạy **Publish
+SpotAI Extension** tại tab Actions trên nhánh `main`, bật `publish` để phát hành
+version đang có. Những lần sau tăng version và đẩy tag tương ứng. Người dùng
+cài từ Marketplace sẽ nhận phiên bản mới qua cơ chế Auto Update của VS Code.
 
 Extension dùng một cổng `127.0.0.1` trống mỗi lần khởi động. Tệp tải lên,
 cache AI và báo cáo được ghi trong thư mục lưu trữ riêng của extension do VS Code
@@ -54,5 +81,5 @@ npm run package --prefix vscode-extension
 ```
 
 Lệnh `package` tạo executable Python ở `vscode-extension/backend/` và VSIX ở
-`vscode-extension/spotai-review-1.1.2.vsix`. Máy nhận VSIX không cần các công
+`vscode-extension/spotai-review-1.2.0.vsix`. Máy nhận VSIX không cần các công
 cụ build. Thư mục backend và build trung gian được bỏ qua bởi Git.
