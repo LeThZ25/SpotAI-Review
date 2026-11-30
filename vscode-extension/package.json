@@ -3,7 +3,7 @@
   "displayName": "SpotAI-Review Code Assistant",
   "description": "Static Code Analysis, Complexity Metrics & AI-Powered Refactoring for Java & Python",
   "version": "1.2.0",
-  "publisher": "spotai",
+  "publisher": "leth-harbora",
   "repository": {
     "type": "git",
     "url": "https://github.com/LeThZ25/SpotAI-Review.git",
@@ -13,8 +13,12 @@
   "bugs": {
     "url": "https://github.com/LeThZ25/SpotAI-Review/issues"
   },
-  "os": ["win32"],
-  "cpu": ["x64"],
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
   "author": "Duong Le Thuong, Duong Quoc Toan & Nguyen Thanh Trung",
   "engines": {
     "vscode": "^1.75.0"
@@ -112,4 +116,3 @@
     "typescript": "^5.0.0"
   }
 }
-

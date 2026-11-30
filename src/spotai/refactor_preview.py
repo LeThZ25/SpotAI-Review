@@ -5,13 +5,27 @@ import textwrap
 from pathlib import Path
 
 
+def _usable_suggestion(issue):
+    """Keep illustrative provider output available for copying only."""
+    provider = (getattr(issue, "ai_provider", "") or "").lower()
+    if any(label in provider for label in ("offline", "illustrative", "unknown source")):
+        return None
+    suggestion = (issue.ai_refactored_code or "").strip()
+    return re.sub(r"^```(?:python|java)?\s*\n|\n```$", "", suggestion)
+
+
+def _validate_preview(preview, filename):
+    if filename.endswith(".py"):
+        try:
+            ast.parse(textwrap.dedent(preview))
+        except (SyntaxError, ValueError):
+            return None
+    return preview
+
+
 def replacement_preview(source, issue, filename):
     """Return a complete preview only when the original range matches exactly."""
-    suggestion = (issue.ai_refactored_code or "").strip()
-    provider = (getattr(issue, "ai_provider", "") or "").lower()
-    if "offline" in provider or "illustrative" in provider or "unknown source" in provider:
-        return None
-    suggestion = re.sub(r"^```(?:python|java)?\s*\n|\n```$", "", suggestion)
+    suggestion = _usable_suggestion(issue)
     lines = source.splitlines(keepends=True)
     start, end = issue.start_line - 1, issue.end_line
     if not suggestion or not (0 <= start < end <= len(lines)):
@@ -26,12 +40,7 @@ def replacement_preview(source, issue, filename):
     if original.endswith(("\r", "\n")):
         replacement += newline
     preview = "".join(lines[:start]) + replacement + "".join(lines[end:])
-    if filename.endswith(".py"):
-        try:
-            ast.parse(textwrap.dedent(preview))
-        except (SyntaxError, ValueError):
-            return None
-    return preview
+    return _validate_preview(preview, filename)
 
 
 def attach_file_previews(issues, repo_root):

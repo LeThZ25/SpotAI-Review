@@ -1,7 +1,7 @@
 # SpotAI-Review — VS Code Extension (Windows x64)
 
-Publisher Marketplace dự kiến là **SpotAI**, ID `spotai`. Định danh mới là
-`spotai.spotai-review`. Người dùng bản `group4-ictu.spotai-review` cần chuyển
+Publisher Marketplace dự kiến là **LeTh Harbora Studio**, ID `leth-harbora`. Định danh mới là
+`leth-harbora.spotai-review`. Người dùng bản `group4-ictu.spotai-review` cần chuyển
 sang bản Marketplace một lần và bật Auto Update cho extension mới.
 
 Phân tích mã nguồn Python và Java trong VS Code với backend tích hợp sẵn. Bản
@@ -41,8 +41,8 @@ Windows x64 và đóng gói bằng công cụ chính thức `@vscode/vsce`. Pull
 lần chạy thủ công mặc định tạo bản build để kiểm tra. Tag `v<version>` trùng với
 version trong `package.json` phát hành phiên bản từ commit thuộc `main`.
 
-Thiết lập một lần trong Marketplace với publisher sở hữu ID `spotai`, tên
-hiển thị `SpotAI`. Trong **Trusted Publishing**, tạo policy cho repository owner
+Thiết lập một lần trong Marketplace với publisher sở hữu ID `leth-harbora`, tên
+hiển thị `LeTh Harbora Studio`. Trong **Trusted Publishing**, tạo policy cho repository owner
 `LeThZ25`, repository `SpotAI-Review`, workflow `publish-extension.yml`, để trống
 Environment. Workflow dùng OIDC để xác thực mỗi lần phát hành.
 

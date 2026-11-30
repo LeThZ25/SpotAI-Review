@@ -47,7 +47,7 @@ jobs:
           PUBLISH_REQUESTED: ${{ inputs.publish }}
         run: |
           $metadata = Get-Content vscode-extension/package.json -Raw | ConvertFrom-Json
-          if ($metadata.publisher -ne 'spotai') { throw 'Publisher must be spotai.' }
+          if ($metadata.publisher -ne 'leth-harbora') { throw 'Publisher must be leth-harbora.' }
           $isTag = $env:GITHUB_REF.StartsWith('refs/tags/')
           if ($isTag -and $env:GITHUB_REF_NAME -ne "v$($metadata.version)") {
             throw 'Release tag must match package.json version.'
@@ -82,7 +82,7 @@ jobs:
   publish:
     needs: build
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     permissions:
       contents: read
       id-token: write
