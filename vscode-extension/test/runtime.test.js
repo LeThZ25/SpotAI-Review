@@ -11,6 +11,8 @@ function harness(initialOnline, apiResponse) {
   const errors = [];
   const spawns = [];
   const navigations = [];
+  const edits = [];
+  const clipboard = [];
   const panels = new Map();
   const handlers = new Map();
   let activeEditor;
@@ -21,6 +23,7 @@ function harness(initialOnline, apiResponse) {
     serverUrl: initialOnline ? 'http://127.0.0.1:8000' : ''
   };
   const vscode = {
+    env: { clipboard: { writeText: async text => clipboard.push(text) } },
     ViewColumn: { Beside: 2 },
     Position: class { constructor(line, character) { this.line = line; this.character = character; } },
     Range: class { constructor(start, end) { this.start = start; this.end = end; } },
@@ -34,10 +37,12 @@ function harness(initialOnline, apiResponse) {
         selection: { start: { line: 5 }, end: { line: 7 } },
         viewColumn: 1,
         document: {
+          version: 1,
+          positionAt: offset => ({ line: 1, character: offset }),
           languageId: 'python',
           fileName: 'C:\\another-project\\example.py',
           lineCount: 20,
-          getText: selection => selection ? 'def x():\n  pass' : 'def complete():\n  return 3'
+          getText: selection => selection && selection.start.line !== 0 ? 'def x():\n  pass' : 'def complete():\n  return 3'
         }
       },
       createOutputChannel: () => ({ append() {}, appendLine() {}, show() {}, dispose() {} }),
@@ -55,7 +60,10 @@ function harness(initialOnline, apiResponse) {
         panels.set(kind, panel);
         return panel;
       },
-      showTextDocument: async (_document, options) => { navigations.push(options); },
+      showTextDocument: async (_document, options) => {
+        navigations.push(options);
+        return { edit: async callback => { callback({ replace: (range, text) => edits.push({ range, text }) }); return true; } };
+      },
       showErrorMessage: text => errors.push(text),
       showWarningMessage: text => errors.push(text),
       showInformationMessage() {}
@@ -90,7 +98,8 @@ function harness(initialOnline, apiResponse) {
             issues: [{ severity: 'HIGH', type: 'Complex Method',
               message: '<img src=x onerror=alert(1)>', start_line: 3,
               code_snippet: '<script>alert(1)</script>', ai_provider: 'Offline fallback',
-              ai_explanation: 'Split the function.', ai_refactored_code: 'def safe():\n    pass' }],
+              ai_explanation: 'Split the function.', ai_refactored_code: 'def safe():\n    pass',
+              refactored_file: 'def safe():\n    pass' }],
             metrics: [{ method_name: 'foo', cyclomatic_complexity: 12,
               cognitive_complexity: 10, maintainability_index: 60 }]
           })));
@@ -145,7 +154,8 @@ function harness(initialOnline, apiResponse) {
   };
   runtimeModule.exports.activate(context);
   activeEditor = vscode.window.activeTextEditor;
-  return { commands, requests, errors, spawns, navigations, context,
+  return { commands, requests, errors, spawns, navigations, edits, clipboard, context,
+    changeDocument: () => { activeEditor.document.version++; },
     getPanel: kind => panels.get(kind),
     setEditorFocused: focused => { vscode.window.activeTextEditor = focused ? activeEditor : undefined; },
     receive: (kind, message) => handlers.get(kind)(message),
@@ -180,6 +190,17 @@ async function tests() {
   assert.match(started.requests.at(-1).body.code, /complete/);
   assert.match(started.getPanel('spotaiAnalysis').webview.html, /Go to line 3/);
   assert.equal(started.spawns.length, 0);
+  await started.receive('spotaiAnalysis', { command: 'copySuggestion', index: 0 });
+  assert.equal(started.clipboard[0], 'def safe():\n    pass');
+  await started.receive('spotaiAnalysis', { command: 'applySuggestion', index: 0 });
+  assert.equal(started.edits[0].text, 'def safe():\n    pass');
+  await started.receive('spotaiAnalysis', { command: 'applySuggestion', index: 0 });
+  assert.equal(started.edits.length, 1, 'Applied results must be invalidated');
+  await started.commands.get('spotai.reviewSelection')();
+  started.changeDocument();
+  await started.receive('spotaiAnalysis', { command: 'applySuggestion', index: 0 });
+  assert.equal(started.edits.length, 1, 'Stale analysis must never overwrite source');
+  assert.match(started.errors.at(-1), /Source changed/);
   started.deactivate();
 
   const offline = harness(false);

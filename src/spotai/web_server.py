@@ -28,6 +28,9 @@ from spotai.pipeline import SpotAIPipeline
 from spotai.repo_resolver import RepoResolver, RepoResolverError
 from spotai.snippet_analyzer import SnippetAnalyzer
 from spotai.reporter import ReportExporter
+from spotai import review_ui
+from spotai.refactor_preview import replacement_preview
+from types import SimpleNamespace
 from spotai.ai_refactor import AIRefactoringEngine
 from spotai.web_security import (
     PROJECT_ROOT, MAX_UPLOAD_BYTES, MAX_ARCHIVE_ENTRIES, allowed_local_repository,
@@ -85,6 +88,11 @@ def analyze_snippet(req: AnalyzeSnippetRequest):
     if len(req.code.encode("utf-8")) > 1024 * 1024:
         raise HTTPException(status_code=413, detail="Snippet exceeds 1 MB.")
     result = snippet_analyzer.analyze_snippet(req.code, req.language)
+    if result.get("status") == "success":
+        for issue in result.get("issues", []):
+            issue["refactored_file"] = replacement_preview(
+                req.code, SimpleNamespace(**issue), "snippet.py" if req.language == "python" else "Snippet.java",
+            )
     return result
 
 
@@ -334,7 +342,7 @@ def serve_index():
 
 
 def get_unified_html() -> str:
-    return """<!DOCTYPE html>
+    page = """<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
@@ -832,6 +840,8 @@ def get_unified_html() -> str:
     // Selected files state
     let selectedFiles = [];
     let snippetRequestId = 0;
+    let snippetSuggestions = [];
+    let analyzedSnippet = '';
     let repositoryRequestId = 0;
     let repositoryIssues = [];
 
@@ -851,6 +861,7 @@ def get_unified_html() -> str:
     }
 
     function clearSnippetResults(message) {
+      snippetSuggestions = [];
       document.getElementById('snippet-results').style.display = 'none';
       const placeholder = document.getElementById('snippet-results-placeholder');
       placeholder.style.display = 'flex';
@@ -1153,15 +1164,16 @@ def get_profile_summary(profile: UserProfile) -> str:
 
         let issuesHtml = '';
         if (data.issues && data.issues.length > 0) {
-          data.issues.forEach(iss => {
+          data.issues.forEach((iss, idx) => {
             const sevBadge = ['HIGH', 'CRITICAL'].includes(iss.severity) ? 'badge-high' : (iss.severity === 'MEDIUM' ? 'badge-medium' : 'badge-low');
             issuesHtml += `
               <div style="margin-bottom:8px; display:flex; align-items:flex-start; gap:8px;">
-                <span class="badge ${sevBadge}">${escapeHtml(iss.severity)}</span>
+                <span class="badge ${sevBadge}">${severityMark(iss.severity)}${escapeHtml(iss.severity)}</span>
                 <div>
                   <strong>${escapeHtml(iss.type)}:</strong> <span style="color:var(--text-muted); font-size:0.83rem;">${escapeHtml(iss.message)}</span>
                   <div style="font-size:0.75rem;color:var(--text-muted)">Line ${escapeHtml(iss.start_line)}–${escapeHtml(iss.end_line)}</div>
                   ${iss.code_snippet ? `<pre class="diff-block"><code>${escapeHtml(iss.code_snippet)}</code></pre>` : ''}
+                  ${iss.ai_refactored_code ? `<p>${escapeHtml(iss.ai_provider || '')} · ${escapeHtml(iss.ai_explanation || '')}</p><pre class="diff-block"><code>${escapeHtml(iss.ai_refactored_code)}</code></pre>${reviewActions(iss.ai_refactored_code, language === 'python' ? 'snippet.py' : 'Snippet.java', iss.refactored_file)}${iss.refactored_file ? `<button type="button" class="review-button" onclick="applySnippetSuggestion(${idx})">Apply to editor</button>` : '<p class="field-hint">Đề xuất tham khảo. Hãy kiểm tra và copy đoạn phù hợp vào mã nguồn.</p>'}` : ''}
                 </div>
               </div>
             `;
@@ -1171,6 +1183,8 @@ def get_profile_summary(profile: UserProfile) -> str:
         }
         document.getElementById('snip-issues-list').innerHTML = issuesHtml;
 
+        snippetSuggestions = data.issues || [];
+        analyzedSnippet = code;
         const ai = (data.issues || []).find(issue => issue.ai_explanation) || {};
         document.getElementById('snip-ai-explanation').innerText = (ai.ai_provider || 'Static analysis') + ': ' + (ai.ai_explanation || 'Không phát hiện vấn đề cần refactor.');
         document.getElementById('snip-ai-limitations').innerText = ai.ai_limitations || '';
@@ -1184,6 +1198,19 @@ def get_profile_summary(profile: UserProfile) -> str:
           btnText.innerText = "Analyze & Refactor Code";
         }
       }
+    }
+
+    function applySnippetSuggestion(index) {
+      const editor = document.getElementById('snippet-code');
+      const issue = snippetSuggestions[index];
+      if (!issue || editor.value !== analyzedSnippet) return;
+      if (!issue.refactored_file) {
+        notify(document.getElementById('snippet-alert-zone'), 'Không xác định được vùng thay thế. Hãy copy và kiểm tra đề xuất.', 'warning');
+        return;
+      }
+      editor.value = issue.refactored_file;
+      invalidateSnippetResults('Đã áp dụng đề xuất. Hãy phân tích lại và chạy kiểm thử.');
+      editor.focus();
     }
 
     // Shared report renderer
@@ -1230,7 +1257,7 @@ def get_profile_summary(profile: UserProfile) -> str:
           <div class="issue-item">
             <button type="button" class="issue-header" aria-expanded="false" aria-controls="repo-issue-${idx}" onclick="toggleDetails(this, 'repo-issue-${idx}')">
               <span style="display:flex; align-items:center; gap:10px;">
-                <span class="badge ${sevBadge}">${escapeHtml(iss.severity)}</span>
+                <span class="badge ${sevBadge}">${severityMark(iss.severity)}${escapeHtml(iss.severity)}</span>
                 <strong>${escapeHtml(iss.smell_or_bug_type)}</strong>
                 <span style="color:var(--text-muted); font-size:0.8rem;"><code>${escapeHtml(iss.file_path)}:${escapeHtml(iss.start_line)}</code></span>
               </span>
@@ -1242,6 +1269,7 @@ def get_profile_summary(profile: UserProfile) -> str:
               ${iss.ai_explanation ? `
                 <p style="margin-top:10px;"><strong>Suggestion (${escapeHtml(iss.ai_provider || 'Offline')}):</strong> ${escapeHtml(iss.ai_explanation)}</p>
                 <pre class="diff-block"><code>${escapeHtml(iss.ai_refactored_code || '')}</code></pre>
+                ${reviewActions(iss.ai_refactored_code, iss.file_path, iss.refactored_file)}
                 ${iss.ai_limitations ? `<div class="limitations-alert">${escapeHtml(iss.ai_limitations)}</div>` : ''}
               ` : ''}
             </div>
@@ -1404,6 +1432,9 @@ def get_profile_summary(profile: UserProfile) -> str:
   </script>
 </body>
 </html>"""
+    page = page.replace("</head>", review_ui.THEME_HEAD + "<style>" + review_ui.STYLE + "</style></head>")
+    page = page.replace('<div class="nav-tabs"', review_ui.THEME_BUTTON + '<div class="nav-tabs"')
+    return page.replace("<script>", "<script>" + review_ui.SCRIPT, 1)
 
 
 if __name__ == "__main__":

@@ -90,7 +90,7 @@ class AIRefactoringEngine:
             pass
 
     def _get_cache_key(self, issue: CodeIssue) -> str:
-        content = f"{issue.smell_or_bug_type}::{(issue.code_snippet or '').strip()}"
+        content = f"drop-in-v2::{issue.smell_or_bug_type}::{(issue.code_snippet or '').strip()}"
         return hashlib.sha256(content.encode("utf-8", errors="replace")).hexdigest()
 
     def _apply_from_cache(self, issue: CodeIssue) -> bool:
@@ -176,12 +176,8 @@ class AIRefactoringEngine:
         return issues
 
     def _build_prompt(self, issue: CodeIssue) -> str:
-        # Context Window Pruning: trim large snippets to max 25 lines to save tokens
         lines = (issue.code_snippet or "").strip().splitlines()
-        if len(lines) > 25:
-            snippet = "\n".join(lines[:25]) + "\n// ... [trimmed for concise LLM context]"
-        else:
-            snippet = "\n".join(lines) if lines else "// No snippet available"
+        snippet = "\n".join(lines) if lines else "// No snippet available"
 
         return (
             f"You are a Senior Software Engineer performing automated code review.\n"
@@ -192,6 +188,10 @@ class AIRefactoringEngine:
             f"Respond strictly in valid JSON object with exactly 4 keys:\n"
             f"- \"explanation\": string explaining root cause and why refactoring improves code quality.\n"
             f"- \"refactored_code\": string containing only the clean refactored code snippet.\n"
+            "The code will replace exactly the supplied snippet in its original file. "
+            "Return a complete drop-in replacement in the same language, preserving behavior, "
+            "public names, signatures, scope, and dependencies. Include every unchanged part "
+            "of the snippet. Use no markdown fences, ellipses, placeholders, or unrelated examples.\n"
             f"- \"limitations\": string starting with 'Limitation: ' stating edge cases or risks of this refactoring.\n"
             f"- \"confidence\": number between 0.0 and 1.0."
         )

@@ -10,6 +10,7 @@ from .spotbugs_adapter import SpotBugsAdapter
 from .ast_analyzer import ASTCodeSmellAnalyzer
 from .clone_detector import CloneDetector
 from .ai_refactor import AIRefactoringEngine
+from .refactor_preview import attach_file_previews
 
 
 class SpotAIPipeline:
@@ -54,6 +55,7 @@ class SpotAIPipeline:
 
             ai_engine = AIRefactoringEngine()
             ai_engine.enrich_issues(all_issues)
+            attach_file_previews(all_issues, repo_root)
 
         avg_cc = (
             sum(m.cyclomatic_complexity for m in method_metrics) / len(method_metrics)

@@ -2,10 +2,23 @@
   "name": "spotai-review",
   "displayName": "SpotAI-Review Code Assistant",
   "description": "Static Code Analysis, Complexity Metrics & AI-Powered Refactoring for Java & Python",
-  "version": "1.1.2",
-  "publisher": "group4-ictu",
-  "os": ["win32"],
-  "cpu": ["x64"],
+  "version": "1.2.0",
+  "publisher": "leth-harbora",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LeThZ25/SpotAI-Review.git",
+    "directory": "vscode-extension"
+  },
+  "homepage": "https://github.com/LeThZ25/SpotAI-Review",
+  "bugs": {
+    "url": "https://github.com/LeThZ25/SpotAI-Review/issues"
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
   "author": "Duong Le Thuong, Duong Quoc Toan & Nguyen Thanh Trung",
   "engines": {
     "vscode": "^1.75.0"
@@ -97,9 +110,9 @@
     "package": "npm run check && python ../scripts/build_backend.py && python ../scripts/build_vsix.py"
   },
   "devDependencies": {
+    "@vscode/vsce": "4.1.1",
     "@types/node": "^18.x",
     "@types/vscode": "^1.75.0",
     "typescript": "^5.0.0"
   }
 }
-

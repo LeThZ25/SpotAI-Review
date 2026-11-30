@@ -188,10 +188,17 @@ function analysisHtml(title, content) {
     'pre{overflow:auto;padding:12px;background:var(--vscode-textCodeBlock-background);white-space:pre-wrap;overflow-wrap:anywhere}',
     'button{cursor:pointer;padding:5px 10px;background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);border:0;border-radius:4px}',
     'table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid var(--vscode-panel-border);padding:7px;text-align:left}',
-    '.table-wrap{overflow-x:auto}.notice{margin-top:15px}p{margin:8px 0}summary:focus-visible,button:focus-visible{outline:2px solid var(--vscode-focusBorder)}'
+    '.table-wrap{overflow-x:auto}.notice{margin-top:15px}p{margin:8px 0}summary:focus-visible,button:focus-visible{outline:2px solid var(--vscode-focusBorder)}',
+    '.tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;overflow-wrap:normal;flex-shrink:0}.severity-mark{width:18px;height:18px;flex-shrink:0}',
+    '.actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.theme-toggle{float:right}',
+    ':root[data-theme="light"]{color-scheme:light;--vscode-foreground:#15243b;--vscode-editor-background:#f3f6fb;--vscode-editorWidget-background:#fff;--vscode-descriptionForeground:#52647c;--vscode-panel-border:#ccd8e8;--vscode-textCodeBlock-background:#e9eef6;--vscode-button-secondaryBackground:#e1e7f0;--vscode-button-secondaryForeground:#15243b}',
+    ':root[data-theme="dark"]{color-scheme:dark;--vscode-foreground:#f6f9ff;--vscode-editor-background:#090f1d;--vscode-editorWidget-background:#111d2f;--vscode-descriptionForeground:#b1c1d7;--vscode-panel-border:#34465f;--vscode-textCodeBlock-background:#07101e;--vscode-button-secondaryBackground:#263b56;--vscode-button-secondaryForeground:#f6f9ff}'
   ].join('');
   const script = [
     'const vscode = acquireVsCodeApi();',
+    'const saved=vscode.getState()||{};if(saved.theme)document.documentElement.dataset.theme=saved.theme;',
+    "document.querySelector('[data-theme-toggle]').onclick=()=>{const theme=document.documentElement.dataset.theme==='light'?'dark':document.documentElement.dataset.theme==='dark'?'light':document.body.classList.contains('vscode-light')?'dark':'light';document.documentElement.dataset.theme=theme;vscode.setState({...saved,theme});};",
+    "document.querySelectorAll('[data-apply],[data-copy]').forEach(button=>button.onclick=()=>vscode.postMessage({command:button.hasAttribute('data-apply')?'applySuggestion':'copySuggestion',index:Number(button.dataset.apply||button.dataset.copy)}));",
     "document.querySelectorAll('button[data-line]').forEach(button => {",
     "  button.addEventListener('click', () => vscode.postMessage({command:'revealIssue',line:Number(button.dataset.line)}));",
     '});'
@@ -200,7 +207,17 @@ function analysisHtml(title, content) {
     '<meta http-equiv="Content-Security-Policy" content="' + escapeHtml(csp) + '">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>' + escapeHtml(title) + '</title><style nonce="' + nonce + '">' + style +
-    '</style></head><body>' + content + '<script nonce="' + nonce + '">' + script + '</script></body></html>';
+    '</style></head><body><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">Light / Dark</button>' + content + '<script nonce="' + nonce + '">' + script + '</script></body></html>';
+}
+
+function severityIcon(level) {
+  const shapes = {
+    LOW: '<path d="M5 12h3V9h3V6h3v8H5z"/>',
+    MEDIUM: '<path d="m9 2 7 7-7 7-7-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 5h2v5H8zm0 7h2v2H8z"/>',
+    HIGH: '<path d="M5 2h8l3 7-3 7H5L2 9z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 4h2v7H8zm0 8h2v2H8z"/>',
+    CRITICAL: '<path d="m9 1 3 4 5 1-2 5 1 5-5-1-4 2-2-5-4-3 4-3z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5h2v5H8zm0 7h2v2H8z"/>'
+  };
+  return '<svg class="severity-mark" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor">' + (shapes[level] || shapes.LOW) + '</svg>';
 }
 
 function renderAnalysis(result, fileName, selected, firstLine) {
@@ -235,12 +252,14 @@ function renderAnalysis(result, fileName, selected, firstLine) {
     const detail = (heading, value, code = false) => value ? '<p><strong>' + heading + '</strong></p>' +
       (code ? '<pre><code>' + escapeHtml(value) + '</code></pre>' : '<p>' + escapeHtml(value) + '</p>') : '';
     return '<details class="issue"' + (index === 0 ? ' open' : '') + '><summary><span class="tag">' +
-      escapeHtml(issue.severity || 'INFO') + '</span><strong>' + escapeHtml(issue.type || issue.category || 'Finding') +
+      severityIcon(issue.severity) + escapeHtml(issue.severity || 'INFO') + '</span><strong>' + escapeHtml(issue.type || issue.category || 'Finding') +
       '</strong>' + escapeHtml(issue.message || '') + (actualLine ? ' · line ' + actualLine : '') +
       '</summary><div class="issue-body">' + jump +
       detail('Affected code', issue.code_snippet, true) +
       detail('Explanation · ' + (escapeHtml(issue.ai_provider || 'Static analysis')), issue.ai_explanation) +
       detail('Suggested refactoring', issue.ai_refactored_code, true) +
+      (issue.ai_refactored_code ? '<div class="actions"><button type="button" data-copy="' + index + '">Copy code</button>' +
+        (issue.refactored_file ? '<button type="button" data-apply="' + index + '">Apply refactoring</button>' : '') + '</div>' : '') +
       detail('Limitations', issue.ai_limitations) + '</div></details>';
   }).join('');
   const metrics = (Array.isArray(result.metrics) ? result.metrics : []).map(metric =>
@@ -264,6 +283,31 @@ function showAnalysisPanel(context, document, viewColumn) {
         enableScripts: true, retainContextWhenHidden: true, localResourceRoots: []
       });
     analysisPanel.webview.onDidReceiveMessage(async message => {
+      if (message && ['applySuggestion', 'copySuggestion'].includes(message.command)) {
+        const target = analysisTarget;
+        if (!target || !Number.isSafeInteger(message.index)) return;
+        const issue = target.issues?.[message.index];
+        if (!issue?.ai_refactored_code) return;
+        if (message.command === 'copySuggestion') {
+          await vscode.env.clipboard.writeText(issue.ai_refactored_code);
+          vscode.window.showInformationMessage('Suggestion copied.');
+          return;
+        }
+        if (typeof issue.refactored_file !== 'string') return;
+        const editor = await vscode.window.showTextDocument(target.document, target.viewColumn);
+        if (analysisTarget !== target || target.document.isClosed ||
+            target.document.version !== target.version || target.document.getText(target.range) !== target.code) {
+          vscode.window.showWarningMessage('Source changed since analysis. Analyze again before applying.');
+          return;
+        }
+        const applied = await editor.edit(edit => edit.replace(target.range, issue.refactored_file),
+          { undoStopBefore: true, undoStopAfter: true });
+        if (applied) {
+          target.issues = [];
+          vscode.window.showInformationMessage('Refactoring applied. Review and test the changes. Use Undo to restore.');
+        } else vscode.window.showWarningMessage('Could not apply the edit. Analyze the current code again.');
+        return;
+      }
       if (!message || message.command !== 'revealIssue' ||
           !Number.isSafeInteger(message.line) || message.line < 1 || !analysisTarget) return;
       const target = analysisTarget;
@@ -376,6 +420,10 @@ async function review(context, selected) {
       return;
     }
     const current = showAnalysisPanel(context, editor.document, editor.viewColumn);
+    const range = selected ? new vscode.Range(editor.selection.start, editor.selection.end) :
+      new vscode.Range(new vscode.Position(0, 0), editor.document.positionAt(code.length));
+    const target = analysisTarget;
+    Object.assign(target, { range, code, version: editor.document.version, issues: [] });
     output.appendLine('Review results panel created');
     const requestId = ++analysisRequestId;
     const fileName = path.basename(editor.document.fileName);
@@ -389,6 +437,7 @@ async function review(context, selected) {
       output.appendLine('Analysis completed: ' + result.status +
         ', issues=' + (Array.isArray(result.issues) ? result.issues.length : 0));
       if (analysisPanel === current && requestId === analysisRequestId) {
+        target.issues = result.status === 'success' ? result.issues || [] : [];
         current.webview.html = renderAnalysis(result, fileName, selected, firstLine);
       }
     } catch (error) {

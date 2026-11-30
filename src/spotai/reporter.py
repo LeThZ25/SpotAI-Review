@@ -6,6 +6,7 @@ import html
 import json
 import os
 from .models import AnalysisReport
+from . import review_ui
 
 
 class ReportExporter:
@@ -74,6 +75,7 @@ class ReportExporter:
                     <p><strong>Rationale:</strong> {html.escape(issue.ai_explanation or '')}</p>
                     <p><strong>Provider:</strong> {html.escape(issue.ai_provider or 'Unavailable')}</p>
                     <pre><code>{html.escape(issue.ai_refactored_code or '')}</code></pre>
+                    {review_ui.actions(issue.ai_refactored_code, issue.file_path, issue.refactored_file)}
                     <p class="ai-limitations"><strong>Stated Limitations:</strong> {html.escape(issue.ai_limitations or '')}</p>
                   </div>
                 </details>
@@ -87,6 +89,7 @@ class ReportExporter:
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  {review_ui.THEME_HEAD}
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SpotAI-Review Dashboard — {html.escape(report.repository_name)}</title>
   <style>
@@ -115,6 +118,7 @@ class ReportExporter:
     .badge {{ color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }}
     :focus-visible {{ outline: 3px solid var(--accent); outline-offset: 3px; }}
     @media (max-width: 600px) {{ .cards {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} header {{ align-items: flex-start; }} }}
+    {review_ui.STYLE}
   </style>
 </head>
 <body>
@@ -125,6 +129,7 @@ class ReportExporter:
     </div>
     <div>
       <span class="badge" style="background:{gate_bg};font-size:0.95rem;padding:8px 14px;">Quality Gate: {gate_text}</span>
+      {review_ui.THEME_BUTTON}
     </div>
   </header>
   <div class="container">
@@ -153,6 +158,9 @@ class ReportExporter:
     </table>
     </div>
   </div>
+<script>{review_ui.SCRIPT}
+document.querySelectorAll('td .badge').forEach(b=>b.insertAdjacentHTML('afterbegin',severityMark(b.textContent.trim())));
+</script>
 </body>
 </html>"""
         with open(path, "w", encoding="utf-8") as f:
